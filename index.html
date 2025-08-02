@@ -1,0 +1,1221 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Zombie Shooter</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            background: #1a1a1a;
+            font-family: 'Courier New', monospace;
+            overflow: hidden;
+            cursor: none;
+        }
+
+        #gameCanvas {
+            display: block;
+            background: #2a2a2a;
+            image-rendering: pixelated;
+            image-rendering: -moz-crisp-edges;
+            image-rendering: crisp-edges;
+        }
+
+        .ui {
+            position: absolute;
+            color: white;
+            font-size: 14px;
+            z-index: 10;
+            pointer-events: none;
+        }
+
+        .top-left {
+            top: 10px;
+            left: 10px;
+        }
+
+        .top-right {
+            top: 10px;
+            right: 10px;
+            text-align: right;
+        }
+
+        .bottom-left {
+            bottom: 10px;
+            left: 10px;
+        }
+
+        .bottom-right {
+            bottom: 10px;
+            right: 10px;
+            text-align: right;
+        }
+
+        .health-bar, .xp-bar {
+            width: 200px;
+            height: 20px;
+            border: 2px solid #fff;
+            margin: 5px 0;
+        }
+
+        .health-fill {
+            height: 100%;
+            background: linear-gradient(90deg, #ff0000, #ffff00, #00ff00);
+            transition: width 0.3s;
+        }
+
+        .xp-fill {
+            height: 100%;
+            background: #00aaff;
+            transition: width 0.3s;
+        }
+
+        .minimap {
+            width: 150px;
+            height: 150px;
+            border: 2px solid #fff;
+            background: rgba(0, 0, 0, 0.7);
+        }
+
+        .weapon-slots {
+            display: flex;
+            gap: 10px;
+        }
+
+        .weapon-slot {
+            width: 40px;
+            height: 40px;
+            border: 2px solid #fff;
+            background: rgba(0, 0, 0, 0.7);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 12px;
+        }
+
+        .weapon-slot.active {
+            border-color: #ffff00;
+            background: rgba(255, 255, 0, 0.2);
+        }
+
+        .crosshair {
+            position: absolute;
+            width: 20px;
+            height: 20px;
+            border: 2px solid #ff0000;
+            border-radius: 50%;
+            pointer-events: none;
+            z-index: 100;
+            transform: translate(-50%, -50%);
+        }
+
+        .game-over {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            background: rgba(0, 0, 0, 0.9);
+            color: white;
+            padding: 40px;
+            text-align: center;
+            border: 3px solid #ff0000;
+            display: none;
+        }
+
+        .start-screen {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0, 0, 0, 0.9);
+            color: white;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            z-index: 1000;
+        }
+
+        .start-button {
+            padding: 15px 30px;
+            font-size: 24px;
+            background: #ff0000;
+            color: white;
+            border: none;
+            cursor: pointer;
+            margin-top: 20px;
+            font-family: 'Courier New', monospace;
+        }
+
+        .start-button:hover {
+            background: #cc0000;
+        }
+
+        .controls {
+            margin-top: 30px;
+            text-align: left;
+            font-size: 12px;
+            line-height: 1.5;
+        }
+    </style>
+</head>
+<body>
+    <div class="start-screen" id="startScreen">
+        <h1 style="font-size: 48px; color: #ff0000; margin-bottom: 20px;">ZOMBIE SHOOTER</h1>
+        <p style="font-size: 18px; margin-bottom: 10px;">Survive the endless zombie hordes!</p>
+        <button class="start-button" onclick="startGame()">START GAME</button>
+        <div class="controls">
+            <h3>CONTROLS:</h3>
+            <p>WASD - Move</p>
+            <p>Mouse - Aim</p>
+            <p>Hold Mouse - Shoot</p>
+            <p>1, 2, 3 - Switch Weapons</p>
+            <p>Walk to weapon + press number - Pick up weapon</p>
+        </div>
+    </div>
+
+    <canvas id="gameCanvas"></canvas>
+    <div class="crosshair" id="crosshair"></div>
+
+    <!-- UI Elements -->
+    <div class="ui top-left">
+        <div>Level: <span id="level">1</span></div>
+        <div class="health-bar">
+            <div class="health-fill" id="healthFill" style="width: 100%;"></div>
+        </div>
+        <div>HP: <span id="health">100</span>/100</div>
+        <div class="xp-bar">
+            <div class="xp-fill" id="xpFill" style="width: 0%;"></div>
+        </div>
+        <div>XP: <span id="xp">0</span>/<span id="xpNeeded">100</span></div>
+    </div>
+
+    <div class="ui top-right">
+        <div>Score: <span id="score">0</span></div>
+        <div>Wave: <span id="wave">1</span></div>
+        <div>Kills: <span id="kills">0</span></div>
+        <div>Zombies: <span id="zombieCount">0</span></div>
+    </div>
+
+    <div class="ui bottom-left">
+        <canvas class="minimap" id="minimap" width="150" height="150"></canvas>
+    </div>
+
+    <div class="ui bottom-right">
+        <div>Current: <span id="currentWeapon">Pistol</span></div>
+        <div class="weapon-slots">
+            <div class="weapon-slot active" id="slot1">1<br><span style="font-size: 8px;">Pistol</span></div>
+            <div class="weapon-slot" id="slot2">2<br><span style="font-size: 8px;">Empty</span></div>
+            <div class="weapon-slot" id="slot3">3<br><span style="font-size: 8px;">Empty</span></div>
+        </div>
+    </div>
+
+    <div class="game-over" id="gameOver">
+        <h2>GAME OVER</h2>
+        <p>Final Score: <span id="finalScore">0</span></p>
+        <p>Waves Survived: <span id="finalWave">0</span></p>
+        <p>Zombies Killed: <span id="finalKills">0</span></p>
+        <button class="start-button" onclick="restartGame()">RESTART</button>
+    </div>
+
+    <script>
+        // Game constants
+        const CANVAS_WIDTH = window.innerWidth;
+        const CANVAS_HEIGHT = window.innerHeight;
+        const CHUNK_SIZE = 1000;
+        const WORLD_SIZE = 10000;
+
+        // Game state
+        let game = {
+            running: false,
+            paused: false,
+            camera: { x: 0, y: 0 },
+            keys: {},
+            mouse: { x: 0, y: 0, down: false },
+            lastTime: 0,
+            chunks: new Map(),
+            entities: [],
+            bullets: [],
+            powerUps: [],
+            weapons: [],
+            bloodEffects: [],
+            currentWeaponSlot: 0
+        };
+
+        // Player object
+        let player = {
+            x: 0,
+            y: 0,
+            angle: 0,
+            health: 100,
+            maxHealth: 100,
+            xp: 0,
+            xpNeeded: 100,
+            level: 1,
+            speed: 200,
+            size: 16,
+            weapons: [null, null, null],
+            currentWeapon: 0,
+            lastShot: 0,
+            invulnerable: false,
+            invulnerableTime: 0
+        };
+
+        // Game stats
+        let stats = {
+            score: 0,
+            wave: 1,
+            kills: 0,
+            waveTimer: 0,
+            nextWaveDelay: 30000,
+            zombiesThisWave: 10,
+            zombiesKilledThisWave: 0
+        };
+
+        // Canvas setup
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        const minimap = document.getElementById('minimap');
+        const minimapCtx = minimap.getContext('2d');
+
+        canvas.width = CANVAS_WIDTH;
+        canvas.height = CANVAS_HEIGHT;
+
+        // Terrain types and their properties
+        const TERRAIN_TYPES = {
+            TOWN: { color: '#666666', speedMod: 1.0, cover: true },
+            RIVER: { color: '#4488cc', speedMod: 0.5, cover: false },
+            FOREST: { color: '#228833', speedMod: 0.8, cover: true },
+            DESERT: { color: '#ddaa44', speedMod: 1.2, cover: false },
+            SWAMP: { color: '#445544', speedMod: 0.6, cover: false },
+            INDUSTRIAL: { color: '#777777', speedMod: 1.0, cover: true },
+            CEMETERY: { color: '#332233', speedMod: 0.9, cover: true }
+        };
+
+        // Zombie types
+        const ZOMBIE_TYPES = {
+            WALKER: { hp: 1, speed: 50, xp: 10, color: '#00ff00', damage: 10, special: null },
+            RUNNER: { hp: 2, speed: 120, xp: 20, color: '#ff0000', damage: 15, special: 'zigzag' },
+            TANK: { hp: 8, speed: 30, xp: 50, color: '#444444', damage: 30, special: null },
+            SPITTER: { hp: 3, speed: 80, xp: 30, color: '#aaff00', damage: 20, special: 'ranged' },
+            EXPLODER: { hp: 1, speed: 100, xp: 25, color: '#ff8800', damage: 40, special: 'explode' },
+            CRAWLER: { hp: 2, speed: 150, xp: 15, color: '#8B4513', damage: 12, special: 'small' },
+            BERSERKER: { hp: 5, speed: 70, xp: 40, color: '#880000', damage: 25, special: 'rage' },
+            NECROMANCER: { hp: 4, speed: 40, xp: 60, color: '#8800ff', damage: 15, special: 'summon' },
+            JUGGERNAUT: { hp: 15, speed: 20, xp: 100, color: '#000000', damage: 50, special: 'immune' },
+            PHANTOM: { hp: 3, speed: 90, xp: 45, color: '#00ccff88', damage: 20, special: 'phase' }
+        };
+
+        // Weapon definitions
+        const WEAPON_TYPES = {
+            PISTOL: { name: 'Pistol', damage: 20, fireRate: 300, accuracy: 0.95, range: 300, type: 'bullet', ammo: -1 },
+            RIFLE: { name: 'Rifle', damage: 40, fireRate: 500, accuracy: 0.98, range: 500, type: 'bullet', ammo: -1 },
+            MACHINE_GUN: { name: 'Machine Gun', damage: 15, fireRate: 100, accuracy: 0.8, range: 250, type: 'bullet', ammo: -1 },
+            SHOTGUN: { name: 'Shotgun', damage: 60, fireRate: 800, accuracy: 0.7, range: 150, type: 'spread', ammo: -1 },
+            SNIPER: { name: 'Sniper', damage: 100, fireRate: 1500, accuracy: 1.0, range: 800, type: 'bullet', ammo: -1 },
+            FLAMETHROWER: { name: 'Flamethrower', damage: 8, fireRate: 50, accuracy: 1.0, range: 100, type: 'flame', ammo: -1 },
+            ROCKET: { name: 'Rocket Launcher', damage: 150, fireRate: 2000, accuracy: 0.9, range: 600, type: 'explosive', ammo: -1 },
+            SMG: { name: 'SMG', damage: 25, fireRate: 150, accuracy: 0.85, range: 200, type: 'bullet', ammo: -1 },
+            KATANA: { name: 'Katana', damage: 50, fireRate: 400, accuracy: 1.0, range: 30, type: 'melee', ammo: -1 },
+            MACHETE: { name: 'Machete', damage: 40, fireRate: 600, accuracy: 1.0, range: 35, type: 'melee', ammo: -1 },
+            CHAINSAW: { name: 'Chainsaw', damage: 25, fireRate: 100, accuracy: 1.0, range: 25, type: 'continuous', ammo: -1 }
+        };
+
+        // Power-up types
+        const POWERUP_TYPES = {
+            SPEED: { color: '#00ffff', duration: 30000, effect: 'speed' },
+            HEALING: { color: '#00ff00', duration: 30000, effect: 'heal' },
+            FIRERATE: { color: '#ffff00', duration: 30000, effect: 'firerate' },
+            DAMAGE: { color: '#ff0000', duration: 30000, effect: 'damage' },
+            SHIELD: { color: '#ffffff', duration: 30000, effect: 'shield' }
+        };
+
+        // Initialize default weapon
+        player.weapons[0] = { ...WEAPON_TYPES.PISTOL };
+
+        // Utility functions
+        function random(min, max) {
+            return Math.random() * (max - min) + min;
+        }
+
+        function distance(a, b) {
+            return Math.sqrt((a.x - b.x) ** 2 + (a.y - b.y) ** 2);
+        }
+
+        function angle(a, b) {
+            return Math.atan2(b.y - a.y, b.x - a.x);
+        }
+
+        function clamp(value, min, max) {
+            return Math.min(Math.max(value, min), max);
+        }
+
+        // Noise function for terrain generation
+        function noise(x, y) {
+            const n = Math.sin(x * 0.01) * Math.cos(y * 0.01) + Math.sin(x * 0.02) * Math.cos(y * 0.02) * 0.5;
+            return (n + 1) / 2;
+        }
+
+        // Terrain generation
+        function generateChunk(chunkX, chunkY) {
+            const chunk = {
+                x: chunkX * CHUNK_SIZE,
+                y: chunkY * CHUNK_SIZE,
+                terrain: [],
+                obstacles: [],
+                items: []
+            };
+
+            // Generate terrain type based on noise
+            const noiseValue = noise(chunkX * 10, chunkY * 10);
+            let terrainType;
+
+            if (noiseValue < 0.15) terrainType = TERRAIN_TYPES.RIVER;
+            else if (noiseValue < 0.25) terrainType = TERRAIN_TYPES.SWAMP;
+            else if (noiseValue < 0.4) terrainType = TERRAIN_TYPES.FOREST;
+            else if (noiseValue < 0.6) terrainType = TERRAIN_TYPES.TOWN;
+            else if (noiseValue < 0.75) terrainType = TERRAIN_TYPES.DESERT;
+            else if (noiseValue < 0.9) terrainType = TERRAIN_TYPES.INDUSTRIAL;
+            else terrainType = TERRAIN_TYPES.CEMETERY;
+
+            chunk.terrainType = terrainType;
+
+            // Generate obstacles
+            const obstacleCount = random(5, 15);
+            for (let i = 0; i < obstacleCount; i++) {
+                chunk.obstacles.push({
+                    x: chunk.x + random(0, CHUNK_SIZE),
+                    y: chunk.y + random(0, CHUNK_SIZE),
+                    size: random(20, 60),
+                    hp: 50,
+                    destructible: true
+                });
+            }
+
+            // Occasionally spawn weapons or power-ups
+            if (Math.random() < 0.1) {
+                const weaponTypes = Object.keys(WEAPON_TYPES);
+                const weaponType = weaponTypes[Math.floor(Math.random() * weaponTypes.length)];
+                chunk.items.push({
+                    type: 'weapon',
+                    weaponType: weaponType,
+                    x: chunk.x + random(100, CHUNK_SIZE - 100),
+                    y: chunk.y + random(100, CHUNK_SIZE - 100),
+                    size: 20
+                });
+            }
+
+            if (Math.random() < 0.05) {
+                const powerupTypes = Object.keys(POWERUP_TYPES);
+                const powerupType = powerupTypes[Math.floor(Math.random() * powerupTypes.length)];
+                chunk.items.push({
+                    type: 'powerup',
+                    powerupType: powerupType,
+                    x: chunk.x + random(100, CHUNK_SIZE - 100),
+                    y: chunk.y + random(100, CHUNK_SIZE - 100),
+                    size: 15
+                });
+            }
+
+            return chunk;
+        }
+
+        function getChunk(x, y) {
+            const chunkX = Math.floor(x / CHUNK_SIZE);
+            const chunkY = Math.floor(y / CHUNK_SIZE);
+            const chunkKey = `${chunkX},${chunkY}`;
+
+            if (!game.chunks.has(chunkKey)) {
+                game.chunks.set(chunkKey, generateChunk(chunkX, chunkY));
+            }
+
+            return game.chunks.get(chunkKey);
+        }
+
+        // Entity classes
+        class Zombie {
+            constructor(type, x, y) {
+                this.type = type;
+                this.maxHp = ZOMBIE_TYPES[type].hp;
+                this.hp = this.maxHp;
+                this.speed = ZOMBIE_TYPES[type].speed;
+                this.xp = ZOMBIE_TYPES[type].xp;
+                this.color = ZOMBIE_TYPES[type].color;
+                this.damage = ZOMBIE_TYPES[type].damage;
+                this.special = ZOMBIE_TYPES[type].special;
+                this.x = x;
+                this.y = y;
+                this.angle = 0;
+                this.size = this.special === 'small' ? 10 : 16;
+                this.lastAttack = 0;
+                this.lastSpecial = 0;
+                this.rageMode = false;
+                this.phaseMode = false;
+                this.zigzagTime = 0;
+                this.dead = false;
+            }
+
+            update(deltaTime) {
+                if (this.dead) return;
+
+                const dx = player.x - this.x;
+                const dy = player.y - this.y;
+                const dist = Math.sqrt(dx * dx + dy * dy);
+                this.angle = Math.atan2(dy, dx);
+
+                // Special behavior
+                let moveSpeed = this.speed;
+                let moveAngle = this.angle;
+
+                if (this.special === 'zigzag') {
+                    this.zigzagTime += deltaTime;
+                    moveAngle += Math.sin(this.zigzagTime * 0.01) * 0.5;
+                }
+
+                if (this.special === 'rage' && this.hp < this.maxHp * 0.5) {
+                    moveSpeed *= 1.5;
+                    this.rageMode = true;
+                }
+
+                if (this.special === 'phase') {
+                    this.phaseMode = Math.sin(Date.now() * 0.005) > 0.5;
+                }
+
+                // Movement
+                const moveX = Math.cos(moveAngle) * moveSpeed * deltaTime;
+                const moveY = Math.sin(moveAngle) * moveSpeed * deltaTime;
+
+                // Check collision with obstacles if not phasing
+                if (!this.phaseMode) {
+                    const chunk = getChunk(this.x + moveX, this.y + moveY);
+                    let canMove = true;
+
+                    for (const obstacle of chunk.obstacles) {
+                        const obsDist = distance(
+                            { x: this.x + moveX, y: this.y + moveY },
+                            obstacle
+                        );
+                        if (obsDist < this.size + obstacle.size / 2) {
+                            canMove = false;
+                            break;
+                        }
+                    }
+
+                    if (canMove) {
+                        this.x += moveX;
+                        this.y += moveY;
+                    }
+                } else {
+                    this.x += moveX;
+                    this.y += moveY;
+                }
+
+                // Attack player if close enough
+                if (dist < this.size + player.size && Date.now() - this.lastAttack > 1000) {
+                    this.attackPlayer();
+                    this.lastAttack = Date.now();
+                }
+
+                // Special abilities
+                if (this.special === 'ranged' && dist < 300 && Date.now() - this.lastSpecial > 2000) {
+                    this.spitAcid();
+                    this.lastSpecial = Date.now();
+                }
+
+                if (this.special === 'summon' && Date.now() - this.lastSpecial > 5000) {
+                    this.summonZombie();
+                    this.lastSpecial = Date.now();
+                }
+
+                if (this.special === 'explode' && dist < 50) {
+                    this.explode();
+                }
+            }
+
+            attackPlayer() {
+                if (!player.invulnerable) {
+                    player.health -= this.damage;
+                    if (player.health <= 0) {
+                        gameOver();
+                    }
+                    this.createBloodEffect(player.x, player.y);
+                }
+            }
+
+            spitAcid() {
+                game.bullets.push({
+                    x: this.x,
+                    y: this.y,
+                    dx: Math.cos(this.angle) * 150,
+                    dy: Math.sin(this.angle) * 150,
+                    damage: this.damage,
+                    size: 8,
+                    color: '#aaff00',
+                    owner: 'zombie',
+                    life: 2000
+                });
+            }
+
+            summonZombie() {
+                const spawnX = this.x + random(-100, 100);
+                const spawnY = this.y + random(-100, 100);
+                game.entities.push(new Zombie('WALKER', spawnX, spawnY));
+            }
+
+            explode() {
+                this.createBloodEffect(this.x, this.y);
+                
+                // Damage player if close
+                const dist = distance(this, player);
+                if (dist < 100) {
+                    player.health -= this.damage;
+                    if (player.health <= 0) {
+                        gameOver();
+                    }
+                }
+
+                // Damage other zombies
+                game.entities.forEach(zombie => {
+                    if (zombie !== this && distance(this, zombie) < 80) {
+                        zombie.takeDamage(30);
+                    }
+                });
+
+                this.die();
+            }
+
+            takeDamage(damage) {
+                if (this.special === 'immune' && damage < 50) return;
+                
+                this.hp -= damage;
+                if (this.hp <= 0) {
+                    this.die();
+                }
+            }
+
+            die() {
+                this.dead = true;
+                this.createBloodEffect(this.x, this.y);
+                
+                // Give XP to player
+                player.xp += this.xp;
+                stats.score += this.xp;
+                stats.kills++;
+                stats.zombiesKilledThisWave++;
+
+                // Check for level up
+                if (player.xp >= player.xpNeeded) {
+                    levelUp();
+                }
+
+                // Remove from entities
+                const index = game.entities.indexOf(this);
+                if (index > -1) {
+                    game.entities.splice(index, 1);
+                }
+            }
+
+            createBloodEffect(x, y) {
+                for (let i = 0; i < 5; i++) {
+                    game.bloodEffects.push({
+                        x: x + random(-10, 10),
+                        y: y + random(-10, 10),
+                        life: 1000,
+                        maxLife: 1000,
+                        size: random(3, 8),
+                        color: '#ff0000'
+                    });
+                }
+            }
+
+            render(ctx) {
+                if (this.dead) return;
+
+                ctx.save();
+                ctx.translate(this.x - game.camera.x, this.y - game.camera.y);
+                ctx.rotate(this.angle);
+
+                // Draw zombie body
+                ctx.fillStyle = this.color;
+                if (this.phaseMode) {
+                    ctx.globalAlpha = 0.5;
+                }
+                
+                ctx.fillRect(-this.size/2, -this.size/2, this.size, this.size);
+
+                // Draw health bar if damaged
+                if (this.hp < this.maxHp) {
+                    ctx.fillStyle = '#ff0000';
+                    ctx.fillRect(-this.size/2, -this.size/2 - 10, this.size, 3);
+                    ctx.fillStyle = '#00ff00';
+                    ctx.fillRect(-this.size/2, -this.size/2 - 10, this.size * (this.hp / this.maxHp), 3);
+                }
+
+                ctx.restore();
+            }
+        }
+
+        class Bullet {
+            constructor(x, y, angle, weapon, owner = 'player') {
+                this.x = x;
+                this.y = y;
+                this.angle = angle;
+                this.speed = 400;
+                this.dx = Math.cos(angle) * this.speed;
+                this.dy = Math.sin(angle) * this.speed;
+                this.damage = weapon.damage;
+                this.size = weapon.type === 'explosive' ? 12 : 4;
+                this.color = weapon.type === 'flame' ? '#ff4400' : '#ffff00';
+                this.life = 5000;
+                this.maxLife = 5000;
+                this.weapon = weapon;
+                this.owner = owner;
+                this.trail = [];
+            }
+
+            update(deltaTime) {
+                this.x += this.dx * deltaTime;
+                this.y += this.dy * deltaTime;
+                this.life -= deltaTime * 1000;
+
+                // Add to trail
+                this.trail.push({ x: this.x, y: this.y });
+                if (this.trail.length > 5) {
+                    this.trail.shift();
+                }
+
+                // Check collision with zombies (if player bullet)
+                if (this.owner === 'player') {
+                    for (const zombie of game.entities) {
+                        if (zombie.dead) continue;
+                        
+                        const dist = distance(this, zombie);
+                        if (dist < this.size + zombie.size) {
+                            this.hit(zombie);
+                            return true;
+                        }
+                    }
+                }
+
+                // Check collision with player (if zombie bullet)
+                if (this.owner === 'zombie') {
+                    const dist = distance(this, player);
+                    if (dist < this.size + player.size) {
+                        if (!player.invulnerable) {
+                            player.health -= this.damage;
+                            if (player.health <= 0) {
+                                gameOver();
+                            }
+                        }
+                        return true;
+                    }
+                }
+
+                // Check collision with obstacles
+                const chunk = getChunk(this.x, this.y);
+                for (const obstacle of chunk.obstacles) {
+                    const dist = distance(this, obstacle);
+                    if (dist < this.size + obstacle.size / 2) {
+                        if (obstacle.destructible && this.damage > 20) {
+                            obstacle.hp -= this.damage;
+                            if (obstacle.hp <= 0) {
+                                const index = chunk.obstacles.indexOf(obstacle);
+                                if (index > -1) {
+                                    chunk.obstacles.splice(index, 1);
+                                }
+                            }
+                        }
+                        return true;
+                    }
+                }
+
+                return this.life <= 0;
+            }
+
+            hit(target) {
+                if (this.weapon.type === 'explosive') {
+                    // Explosive damage
+                    game.entities.forEach(zombie => {
+                        const dist = distance(this, zombie);
+                        if (dist < 100) {
+                            const explosiveDamage = this.damage * (1 - dist / 100);
+                            zombie.takeDamage(explosiveDamage);
+                        }
+                    });
+                } else {
+                    target.takeDamage(this.damage);
+                }
+
+                // Create impact effect
+                for (let i = 0; i < 3; i++) {
+                    game.bloodEffects.push({
+                        x: this.x + random(-5, 5),
+                        y: this.y + random(-5, 5),
+                        life: 500,
+                        maxLife: 500,
+                        size: random(2, 5),
+                        color: this.weapon.type === 'flame' ? '#ff4400' : '#ffaa00'
+                    });
+                }
+            }
+
+            render(ctx) {
+                // Draw trail
+                ctx.strokeStyle = this.color;
+                ctx.lineWidth = 2;
+                ctx.globalAlpha = 0.5;
+                ctx.beginPath();
+                for (let i = 0; i < this.trail.length - 1; i++) {
+                    const point = this.trail[i];
+                    ctx.lineTo(point.x - game.camera.x, point.y - game.camera.y);
+                }
+                ctx.stroke();
+                ctx.globalAlpha = 1;
+
+                // Draw bullet
+                ctx.fillStyle = this.color;
+                ctx.fillRect(
+                    this.x - game.camera.x - this.size/2,
+                    this.y - game.camera.y - this.size/2,
+                    this.size,
+                    this.size
+                );
+            }
+        }
+
+        // Game functions
+        function levelUp() {
+            player.level++;
+            player.xp -= player.xpNeeded;
+            player.xpNeeded = Math.floor(player.xpNeeded * 1.2);
+            player.maxHealth += 25;
+            player.health = player.maxHealth; // Full heal on level up
+            
+            // Increase weapon damage
+            for (let i = 0; i < player.weapons.length; i++) {
+                if (player.weapons[i]) {
+                    player.weapons[i].damage = Math.floor(player.weapons[i].damage * 1.1);
+                }
+            }
+        }
+
+        function spawnZombie() {
+            const spawnDistance = 800;
+            const angle = random(0, Math.PI * 2);
+            const x = player.x + Math.cos(angle) * spawnDistance;
+            const y = player.y + Math.sin(angle) * spawnDistance;
+
+            // Choose zombie type based on wave
+            const types = Object.keys(ZOMBIE_TYPES);
+            let availableTypes = ['WALKER'];
+
+            if (stats.wave >= 2) availableTypes.push('RUNNER');
+            if (stats.wave >= 3) availableTypes.push('TANK', 'SPITTER');
+            if (stats.wave >= 5) availableTypes.push('EXPLODER', 'CRAWLER');
+            if (stats.wave >= 7) availableTypes.push('BERSERKER');
+            if (stats.wave >= 10) availableTypes.push('NECROMANCER');
+            if (stats.wave >= 15) availableTypes.push('JUGGERNAUT');
+            if (stats.wave >= 20) availableTypes.push('PHANTOM');
+
+            const randomType = availableTypes[Math.floor(Math.random() * availableTypes.length)];
+            game.entities.push(new Zombie(randomType, x, y));
+        }
+
+        function shoot() {
+            const weapon = player.weapons[player.currentWeapon];
+            if (!weapon || Date.now() - player.lastShot < weapon.fireRate) return;
+
+            player.lastShot = Date.now();
+
+            if (weapon.type === 'spread') {
+                // Shotgun spread
+                for (let i = 0; i < 5; i++) {
+                    const spreadAngle = player.angle + (i - 2) * 0.3;
+                    game.bullets.push(new Bullet(player.x, player.y, spreadAngle, weapon));
+                }
+            } else if (weapon.type === 'melee') {
+                // Melee attack
+                game.entities.forEach(zombie => {
+                    const dist = distance(player, zombie);
+                    if (dist < weapon.range) {
+                        zombie.takeDamage(weapon.damage);
+                    }
+                });
+            } else {
+                // Regular projectile
+                const accuracy = weapon.accuracy;
+                const spread = (1 - accuracy) * 0.4;
+                const finalAngle = player.angle + random(-spread, spread);
+                game.bullets.push(new Bullet(player.x, player.y, finalAngle, weapon));
+            }
+        }
+
+        function updateCamera() {
+            // Smooth camera following
+            const targetX = player.x - CANVAS_WIDTH / 2;
+            const targetY = player.y - CANVAS_HEIGHT / 2;
+            
+            game.camera.x += (targetX - game.camera.x) * 0.1;
+            game.camera.y += (targetY - game.camera.y) * 0.1;
+        }
+
+        function checkItemPickup() {
+            const chunk = getChunk(player.x, player.y);
+            
+            for (let i = chunk.items.length - 1; i >= 0; i--) {
+                const item = chunk.items[i];
+                const dist = distance(player, item);
+                
+                if (dist < player.size + item.size) {
+                    if (item.type === 'weapon') {
+                        // Check if player is pressing a number key
+                        for (let slot = 0; slot < 3; slot++) {
+                            if (game.keys[`Digit${slot + 1}`]) {
+                                player.weapons[slot] = { ...WEAPON_TYPES[item.weaponType] };
+                                chunk.items.splice(i, 1);
+                                break;
+                            }
+                        }
+                    } else if (item.type === 'powerup') {
+                        // Apply power-up effect
+                        const powerup = POWERUP_TYPES[item.powerupType];
+                        // Power-up logic would go here
+                        chunk.items.splice(i, 1);
+                    }
+                }
+            }
+        }
+
+        function updateUI() {
+            // Health
+            const healthPercent = (player.health / player.maxHealth) * 100;
+            document.getElementById('healthFill').style.width = `${healthPercent}%`;
+            document.getElementById('health').textContent = Math.max(0, Math.floor(player.health));
+
+            // XP
+            const xpPercent = (player.xp / player.xpNeeded) * 100;
+            document.getElementById('xpFill').style.width = `${xpPercent}%`;
+            document.getElementById('xp').textContent = player.xp;
+            document.getElementById('xpNeeded').textContent = player.xpNeeded;
+            document.getElementById('level').textContent = player.level;
+
+            // Stats
+            document.getElementById('score').textContent = stats.score;
+            document.getElementById('wave').textContent = stats.wave;
+            document.getElementById('kills').textContent = stats.kills;
+            document.getElementById('zombieCount').textContent = game.entities.length;
+
+            // Weapon slots
+            for (let i = 0; i < 3; i++) {
+                const slot = document.getElementById(`slot${i + 1}`);
+                const weapon = player.weapons[i];
+                
+                if (weapon) {
+                    slot.innerHTML = `${i + 1}<br><span style="font-size: 8px;">${weapon.name}</span>`;
+                } else {
+                    slot.innerHTML = `${i + 1}<br><span style="font-size: 8px;">Empty</span>`;
+                }
+                
+                slot.classList.toggle('active', i === player.currentWeapon);
+            }
+
+            // Current weapon
+            const currentWeapon = player.weapons[player.currentWeapon];
+            document.getElementById('currentWeapon').textContent = currentWeapon ? currentWeapon.name : 'None';
+        }
+
+        function updateMinimap() {
+            const minimapScale = 0.05;
+            minimapCtx.clearRect(0, 0, 150, 150);
+            
+            // Draw terrain chunks
+            minimapCtx.fillStyle = '#333333';
+            minimapCtx.fillRect(0, 0, 150, 150);
+            
+            // Draw player
+            const playerMapX = 75 + (player.x - game.camera.x - CANVAS_WIDTH/2) * minimapScale;
+            const playerMapY = 75 + (player.y - game.camera.y - CANVAS_HEIGHT/2) * minimapScale;
+            minimapCtx.fillStyle = '#0088ff';
+            minimapCtx.fillRect(playerMapX - 2, playerMapY - 2, 4, 4);
+            
+            // Draw zombies
+            minimapCtx.fillStyle = '#ff0000';
+            game.entities.forEach(zombie => {
+                const zombieMapX = 75 + (zombie.x - game.camera.x - CANVAS_WIDTH/2) * minimapScale;
+                const zombieMapY = 75 + (zombie.y - game.camera.y - CANVAS_HEIGHT/2) * minimapScale;
+                
+                if (zombieMapX >= 0 && zombieMapX <= 150 && zombieMapY >= 0 && zombieMapY <= 150) {
+                    minimapCtx.fillRect(zombieMapX - 1, zombieMapY - 1, 2, 2);
+                }
+            });
+        }
+
+        function gameLoop(currentTime) {
+            if (!game.running) return;
+
+            const deltaTime = (currentTime - game.lastTime) / 1000;
+            game.lastTime = currentTime;
+
+            // Handle input
+            let moveX = 0, moveY = 0;
+            if (game.keys['KeyW'] || game.keys['ArrowUp']) moveY -= 1;
+            if (game.keys['KeyS'] || game.keys['ArrowDown']) moveY += 1;
+            if (game.keys['KeyA'] || game.keys['ArrowLeft']) moveX -= 1;
+            if (game.keys['KeyD'] || game.keys['ArrowRight']) moveX += 1;
+
+            // Normalize movement
+            if (moveX !== 0 || moveY !== 0) {
+                const length = Math.sqrt(moveX * moveX + moveY * moveY);
+                moveX /= length;
+                moveY /= length;
+            }
+
+            // Update player position
+            const chunk = getChunk(player.x, player.y);
+            const speedMod = chunk.terrainType.speedMod;
+            player.x += moveX * player.speed * speedMod * deltaTime;
+            player.y += moveY * player.speed * speedMod * deltaTime;
+
+            // Update player angle to face mouse
+            const mouseWorldX = game.mouse.x + game.camera.x;
+            const mouseWorldY = game.mouse.y + game.camera.y;
+            player.angle = Math.atan2(mouseWorldY - player.y, mouseWorldX - player.x);
+
+            // Shooting
+            if (game.mouse.down) {
+                shoot();
+            }
+
+            // Update entities
+            game.entities.forEach(zombie => zombie.update(deltaTime));
+            
+            // Update bullets
+            for (let i = game.bullets.length - 1; i >= 0; i--) {
+                if (game.bullets[i].update(deltaTime)) {
+                    game.bullets.splice(i, 1);
+                }
+            }
+
+            // Update blood effects
+            for (let i = game.bloodEffects.length - 1; i >= 0; i--) {
+                const effect = game.bloodEffects[i];
+                effect.life -= deltaTime * 1000;
+                if (effect.life <= 0) {
+                    game.bloodEffects.splice(i, 1);
+                }
+            }
+
+            // Spawn zombies
+            stats.waveTimer += deltaTime * 1000;
+            if (stats.waveTimer > 2000 && game.entities.length < stats.zombiesThisWave) {
+                spawnZombie();
+                stats.waveTimer = 0;
+            }
+
+            // Check for next wave
+            if (stats.zombiesKilledThisWave >= stats.zombiesThisWave && game.entities.length === 0) {
+                stats.wave++;
+                stats.zombiesThisWave = Math.floor(stats.zombiesThisWave * 1.3);
+                stats.zombiesKilledThisWave = 0;
+                stats.waveTimer = 0;
+            }
+
+            // Check item pickup
+            checkItemPickup();
+
+            // Update camera
+            updateCamera();
+
+            // Render
+            render();
+
+            // Update UI
+            updateUI();
+            updateMinimap();
+
+            requestAnimationFrame(gameLoop);
+        }
+
+        function render() {
+            ctx.clearRect(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT);
+
+            // Render terrain chunks
+            const startChunkX = Math.floor((game.camera.x - 100) / CHUNK_SIZE);
+            const endChunkX = Math.floor((game.camera.x + CANVAS_WIDTH + 100) / CHUNK_SIZE);
+            const startChunkY = Math.floor((game.camera.y - 100) / CHUNK_SIZE);
+            const endChunkY = Math.floor((game.camera.y + CANVAS_HEIGHT + 100) / CHUNK_SIZE);
+
+            for (let chunkX = startChunkX; chunkX <= endChunkX; chunkX++) {
+                for (let chunkY = startChunkY; chunkY <= endChunkY; chunkY++) {
+                    const chunk = getChunk(chunkX * CHUNK_SIZE, chunkY * CHUNK_SIZE);
+                    
+                    // Draw terrain background
+                    ctx.fillStyle = chunk.terrainType.color;
+                    ctx.fillRect(
+                        chunk.x - game.camera.x,
+                        chunk.y - game.camera.y,
+                        CHUNK_SIZE,
+                        CHUNK_SIZE
+                    );
+
+                    // Draw obstacles
+                    ctx.fillStyle = '#8B4513';
+                    chunk.obstacles.forEach(obstacle => {
+                        ctx.fillRect(
+                            obstacle.x - game.camera.x - obstacle.size/2,
+                            obstacle.y - game.camera.y - obstacle.size/2,
+                            obstacle.size,
+                            obstacle.size
+                        );
+                    });
+
+                    // Draw items
+                    chunk.items.forEach(item => {
+                        if (item.type === 'weapon') {
+                            ctx.fillStyle = '#ffff00';
+                        } else {
+                            ctx.fillStyle = POWERUP_TYPES[item.powerupType].color;
+                        }
+                        
+                        ctx.fillRect(
+                            item.x - game.camera.x - item.size/2,
+                            item.y - game.camera.y - item.size/2,
+                            item.size,
+                            item.size
+                        );
+                    });
+                }
+            }
+
+            // Render blood effects
+            game.bloodEffects.forEach(effect => {
+                const alpha = effect.life / effect.maxLife;
+                ctx.globalAlpha = alpha;
+                ctx.fillStyle = effect.color;
+                ctx.fillRect(
+                    effect.x - game.camera.x - effect.size/2,
+                    effect.y - game.camera.y - effect.size/2,
+                    effect.size,
+                    effect.size
+                );
+            });
+            ctx.globalAlpha = 1;
+
+            // Render bullets
+            game.bullets.forEach(bullet => bullet.render(ctx));
+
+            // Render zombies
+            game.entities.forEach(zombie => zombie.render(ctx));
+
+            // Render player
+            ctx.save();
+            ctx.translate(player.x - game.camera.x, player.y - game.camera.y);
+            ctx.rotate(player.angle);
+            ctx.fillStyle = '#0088ff';
+            ctx.fillRect(-player.size/2, -player.size/2, player.size, player.size);
+            
+            // Draw weapon indicator
+            ctx.fillStyle = '#ffffff';
+            ctx.fillRect(player.size/2, -2, 20, 4);
+            
+            ctx.restore();
+        }
+
+        function gameOver() {
+            game.running = false;
+            document.getElementById('finalScore').textContent = stats.score;
+            document.getElementById('finalWave').textContent = stats.wave;
+            document.getElementById('finalKills').textContent = stats.kills;
+            document.getElementById('gameOver').style.display = 'block';
+        }
+
+        function startGame() {
+            document.getElementById('startScreen').style.display = 'none';
+            
+            // Reset game state
+            game.running = true;
+            game.entities = [];
+            game.bullets = [];
+            game.bloodEffects = [];
+            game.chunks.clear();
+            
+            // Reset player
+            player.x = 0;
+            player.y = 0;
+            player.health = 100;
+            player.maxHealth = 100;
+            player.xp = 0;
+            player.xpNeeded = 100;
+            player.level = 1;
+            player.weapons = [{ ...WEAPON_TYPES.PISTOL }, null, null];
+            player.currentWeapon = 0;
+            
+            // Reset stats
+            stats.score = 0;
+            stats.wave = 1;
+            stats.kills = 0;
+            stats.waveTimer = 0;
+            stats.zombiesThisWave = 10;
+            stats.zombiesKilledThisWave = 0;
+            
+            game.lastTime = performance.now();
+            requestAnimationFrame(gameLoop);
+        }
+
+        function restartGame() {
+            document.getElementById('gameOver').style.display = 'none';
+            startGame();
+        }
+
+        // Event listeners
+        document.addEventListener('keydown', (e) => {
+            game.keys[e.code] = true;
+            
+            // Weapon switching
+            if (e.code === 'Digit1') player.currentWeapon = 0;
+            if (e.code === 'Digit2') player.currentWeapon = 1;
+            if (e.code === 'Digit3') player.currentWeapon = 2;
+        });
+
+        document.addEventListener('keyup', (e) => {
+            game.keys[e.code] = false;
+        });
+
+        document.addEventListener('mousemove', (e) => {
+            game.mouse.x = e.clientX;
+            game.mouse.y = e.clientY;
+            
+            // Update crosshair position
+            const crosshair = document.getElementById('crosshair');
+            crosshair.style.left = e.clientX + 'px';
+            crosshair.style.top = e.clientY + 'px';
+        });
+
+        document.addEventListener('mousedown', (e) => {
+            if (e.button === 0) { // Left click
+                game.mouse.down = true;
+            }
+        });
+
+        document.addEventListener('mouseup', (e) => {
+            if (e.button === 0) { // Left click
+                game.mouse.down = false;
+            }
+        });
+
+        // Prevent context menu
+        document.addEventListener('contextmenu', (e) => {
+            e.preventDefault();
+        });
+
+        // Initialize
+        console.log('Zombie Shooter loaded! Click START GAME to begin.');
+    </script>
+</body>
+</html>
